@@ -40,12 +40,22 @@ class VLADriveDataset(Dataset):
         
         # 1. 提取视觉部分 (Vision): 获取 6 个相机的图像路径
         image_paths = []
+        camera_intrinsics = []
+        camera2ego_rots = []
+        camera2ego_trans = []
+        
         for cam in self.camera_types:
             cam_data_token = sample['data'][cam]
             cam_data = self.nusc.get('sample_data', cam_data_token)
             # 获取绝对路径
             img_path = os.path.join(self.dataroot, cam_data['filename'])
             image_paths.append(img_path)
+            
+            # 获取摄像头标定参数（使用 'calibrated_sensor' 而不是 'calibrated_sensor_data'）
+            cam_intrinsic = self.nusc.get('calibrated_sensor', cam_data['calibrated_sensor_token'])
+            camera_intrinsics.append(np.array(cam_intrinsic['camera_intrinsic'], dtype=np.float32))
+            camera2ego_rots.append(np.array(Quaternion(cam_intrinsic['rotation']).rotation_matrix, dtype=np.float32))
+            camera2ego_trans.append(np.array(cam_intrinsic['translation'], dtype=np.float32))
 
         # 2. 提取语言部分 (Language): 构造 Prompt
         # 在实际项目中，我们可以根据自车的当前速度或规划动作，动态生成 Prompt
@@ -103,8 +113,13 @@ class VLADriveDataset(Dataset):
         # ====== 下方的 return 需要把 dummy_waypoints 改成 gt_waypoints ======
         return {
             "image_paths": image_paths,       
-            "instruction": instruction_prompt, 
-            "waypoints": gt_waypoints         # 替换这里！
+            "instruction": instruction_prompt,
+            "waypoints": gt_waypoints,         # 替换这里！
+            "img_metas": {
+                "camera_intrinsics": np.array(camera_intrinsics, dtype=np.float32),
+                "camera2ego_rots": np.array(camera2ego_rots, dtype=np.float32),
+                "camera2ego_trans": np.array(camera2ego_trans, dtype=np.float32),
+            }
         }
 
 # ================= 测试代码 =================
